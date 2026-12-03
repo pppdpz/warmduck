@@ -456,36 +456,35 @@ export default function HomePage() {
 
   const handleSpeak = (rawText: string) => {
     if (typeof window === "undefined") return;
-    const clean = rawText.replace(/\*\*/g, "").trim();
+    const clean = rawText.replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
     if (!clean) return;
 
     if (audioRef.current) {
       audioRef.current.pause();
-      audioRef.current = null;
+      audioRef.current.currentTime = 0;
+    } else {
+      audioRef.current = new Audio();
     }
 
-    // For short phrases / flashcards, use server-proxied real British English MP3
-    // which plays reliably inside WeChat iOS/Android webviews regardless of silent switch.
-    const normalizedPhrase = clean
-      .replace(/[^\w\s'-]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
+    const audio = audioRef.current;
+    audio.preload = "auto";
+    audio.src = `/api/tts?text=${encodeURIComponent(clean.slice(0, 800))}`;
 
-    if (normalizedPhrase.length > 0 && normalizedPhrase.length <= 42) {
-      const audio = new Audio(`/api/tts?text=${encodeURIComponent(normalizedPhrase)}`);
-      audioRef.current = audio;
-      audio
-        .play()
-        .then(() => {
-          showToast("🔊 正在播放真人英音...");
-        })
-        .catch(() => {
-          speakWithSynthesis(clean);
-        });
-      return;
+    showToast("🔊 正在加载英音原声...");
+
+    audio.onplaying = () => {
+      showToast("🔊 正在播放英音原声...");
+    };
+    audio.onerror = () => {
+      speakWithSynthesis(clean);
+    };
+
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {
+        speakWithSynthesis(clean);
+      });
     }
-
-    speakWithSynthesis(clean);
   };
 
   const isSaved = (phrase: string) =>
