@@ -978,8 +978,22 @@ export default function HomePage() {
                           <span className="text-[11px] text-[#C2724E] bg-[#FFF4EC] px-2.5 py-0.5 rounded-full mb-2.5">
                             替换 “{activeFlashcard.replaces}”
                           </span>
-                          <div className="text-xl font-bold text-[#3D342E]">
-                            {activeFlashcard.phrase}
+                          <div className="flex items-center justify-center gap-2 max-w-full">
+                            <div className="text-xl font-bold text-[#3D342E]">
+                              {activeFlashcard.phrase}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSpeak(activeFlashcard.phrase);
+                              }}
+                              aria-label="播放词组英音"
+                              title="播放英音发音"
+                              className="w-7 h-7 rounded-full bg-[#FFF4EC] border border-[#F5DEC9] text-[#C2724E] hover:bg-[#FEEAD9] flex items-center justify-center shrink-0 transition"
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                           <div className="text-xs text-[#9E8F84] mt-1.5">
                             {activeFlashcard.meaning_zh}
