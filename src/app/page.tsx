@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { toPng } from "html-to-image";
 import { IELTS_TOPICS, PERSONAS } from "@/data/topics";
+import { trackEvent } from "@/lib/analytics";
 import {
   EvaluationResult,
   FlashcardItem,
@@ -86,6 +87,8 @@ export default function HomePage() {
 
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackText, setFeedbackText] = useState("");
+  const [feedbackContact, setFeedbackContact] = useState("");
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [loadingStage, setLoadingStage] = useState("正在阅读你的回答...");
@@ -164,23 +167,57 @@ export default function HomePage() {
     setUserAnswer(filteredTopics[next].sampleAnswer);
   };
 
-  const handleSubmitFeedback = () => {
-    if (!feedbackText.trim()) {
+  const handleSubmitFeedback = async () => {
+    const trimmed = feedbackText.trim();
+    if (trimmed.length < 2) {
       showToast("先写两句你的建议或吐槽吧~");
       return;
     }
+    if (feedbackSubmitting) return;
+
+    setFeedbackSubmitting(true);
     try {
-      const existing = JSON.parse(
-        localStorage.getItem("warmduck_feedbacks_v1") || "[]"
-      );
-      existing.push({ text: feedbackText.trim(), at: Date.now() });
-      localStorage.setItem("warmduck_feedbacks_v1", JSON.stringify(existing));
+      const res = await fetch("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: trimmed,
+          contact: feedbackContact.trim(),
+          userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || "提交失败，请稍后重试");
+        return;
+      }
+
+      try {
+        const existing = JSON.parse(
+          localStorage.getItem("warmduck_feedbacks_v1") || "[]"
+        );
+        existing.push({
+          text: trimmed,
+          contact: feedbackContact.trim(),
+          at: Date.now(),
+        });
+        localStorage.setItem("warmduck_feedbacks_v1", JSON.stringify(existing));
+      } catch {
+        // ignore
+      }
+
+      trackEvent("submit_feedback", {
+        has_contact: Boolean(feedbackContact.trim()),
+      });
+      setFeedbackText("");
+      setFeedbackContact("");
+      setFeedbackOpen(false);
+      showToast("收到你的吐槽啦！感谢帮 WarmDuck 变更好 🦆");
     } catch {
-      // ignore
+      showToast("网络开小差了，请稍后再试一次~");
+    } finally {
+      setFeedbackSubmitting(false);
     }
-    setFeedbackText("");
-    setFeedbackOpen(false);
-    showToast("收到你的吐槽啦！感谢帮 WarmDuck 变更好 🦆");
   };
 
   const handleVoiceInput = () => {
@@ -239,6 +276,7 @@ export default function HomePage() {
 
     recognitionRef.current = recognition;
     setIsListening(true);
+    trackEvent("use_voice_input");
     recognition.start();
   };
 
@@ -256,6 +294,10 @@ export default function HomePage() {
     setLoading(true);
     setErrorMsg(null);
     setLoadingStage("正在阅读你的表达...");
+    trackEvent("click_evaluate", {
+      persona,
+      part: customMode ? "custom" : currentTopic.part,
+    });
 
     const t1 = setTimeout(() => setLoadingStage("正在按雅思四维标准诊断..."), 1500);
     const t2 = setTimeout(() => setLoadingStage("正在升级 7.5+ 地道表达与闪卡..."), 3200);
@@ -291,6 +333,10 @@ export default function HomePage() {
       setResult(data as EvaluationResult);
       setSelectedBand("7.5");
       setActiveTab(2);
+      trackEvent("evaluate_success", {
+        overall_band: data.overall_band,
+        persona,
+      });
 
       const nextCount = practiceCount + 1;
       setPracticeCount(nextCount);
@@ -341,6 +387,7 @@ export default function HomePage() {
       createdAt: Date.now(),
     };
     persistFlashcards([newCard, ...flashcards]);
+    trackEvent("collect_flashcard", { phrase: card.phrase });
     showToast(`已收入闪卡：${card.phrase}`);
   };
 
@@ -366,6 +413,7 @@ export default function HomePage() {
       link.download = `warmduck-day-${practiceCount}.png`;
       link.href = dataUrl;
       link.click();
+      trackEvent("save_poster", { practice_count: practiceCount });
       showToast("战报图已保存，快去打卡吧！");
     } catch {
       showToast("保存失败，可以直接手机截屏哦");
@@ -398,7 +446,10 @@ export default function HomePage() {
             </div>
             <div className="flex items-center gap-1.5">
               <button
-                onClick={() => setFeedbackOpen(true)}
+                onClick={() => {
+                  setFeedbackOpen(true);
+                  trackEvent("open_feedback");
+                }}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FAF3EB] text-[#8E7F74] text-xs font-medium hover:text-[#D47F58] hover:bg-[#F5E9DC] transition"
                 title="提建议 / 吐槽"
               >
@@ -1001,11 +1052,19 @@ export default function HomePage() {
                 placeholder="在这里直接写下你的想法..."
                 className="w-full text-xs leading-relaxed bg-white border border-[#EFE6DA] rounded-xl p-2.5 text-[#3D342E] focus:outline-none focus:border-[#E89872] resize-none"
               />
+              <input
+                type="text"
+                value={feedbackContact}
+                onChange={(e) => setFeedbackContact(e.target.value)}
+                placeholder="选填：微信 / 邮箱（新功能上线第一时间通知你）"
+                className="mt-2 w-full text-xs bg-white border border-[#EFE6DA] rounded-xl px-2.5 py-2 text-[#3D342E] focus:outline-none focus:border-[#E89872]"
+              />
               <button
                 onClick={handleSubmitFeedback}
-                className="mt-3 w-full py-2.5 rounded-xl bg-[#E89872] hover:bg-[#DF8A62] text-white text-xs font-medium transition"
+                disabled={feedbackSubmitting}
+                className="mt-3 w-full py-2.5 rounded-xl bg-[#E89872] hover:bg-[#DF8A62] disabled:opacity-60 text-white text-xs font-medium transition"
               >
-                提交反馈
+                {feedbackSubmitting ? "正在发送..." : "提交反馈"}
               </button>
             </div>
           </div>
