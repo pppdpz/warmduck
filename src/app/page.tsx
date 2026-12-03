@@ -83,7 +83,7 @@ export default function HomePage() {
   const [customMode, setCustomMode] = useState(false);
   const [customQuestion, setCustomQuestion] = useState("");
   const [persona, setPersona] = useState<PersonaId>("gentle");
-  const [userAnswer, setUserAnswer] = useState(IELTS_TOPICS[0].sampleAnswer);
+  const [userAnswer, setUserAnswer] = useState("");
 
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackText, setFeedbackText] = useState("");
@@ -151,20 +151,14 @@ export default function HomePage() {
     setTopicFilter(filter);
     setTopicIdx(0);
     setCustomMode(false);
-    const list =
-      filter === "ALL"
-        ? IELTS_TOPICS
-        : IELTS_TOPICS.filter((t) => t.part === filter);
-    if (list[0]) {
-      setUserAnswer(list[0].sampleAnswer);
-    }
+    setUserAnswer("");
   };
 
   const handleNextTopic = () => {
     const next = (safeIdx + 1) % filteredTopics.length;
     setTopicIdx(next);
     setCustomMode(false);
-    setUserAnswer(filteredTopics[next].sampleAnswer);
+    setUserAnswer("");
   };
 
   const handleSubmitFeedback = async () => {
@@ -592,8 +586,12 @@ export default function HomePage() {
                   rows={8}
                   value={userAnswer}
                   onChange={(e) => setUserAnswer(e.target.value)}
-                  placeholder="想到哪说到哪，不会的词直接写中文，比如：I like 刷手机 before sleep..."
-                  className="w-full min-h-[196px] text-sm leading-relaxed bg-[#FBF7F2] border border-[#EFE6DA] rounded-xl p-3 text-[#3D342E] focus:outline-none focus:border-[#E89872] resize-y"
+                  placeholder={
+                    customMode
+                      ? "想到哪说到哪，不会的词直接写中文，比如：I like 刷手机 before sleep..."
+                      : `示例：${currentTopic.sampleAnswer}`
+                  }
+                  className="w-full min-h-[196px] text-sm leading-relaxed bg-[#FBF7F2] border border-[#EFE6DA] rounded-xl p-3 text-[#3D342E] placeholder:text-[#B8AAA0] focus:outline-none focus:border-[#E89872] resize-y"
                 />
 
                 <div className="flex items-center justify-between mt-3">
