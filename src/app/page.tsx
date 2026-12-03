@@ -247,9 +247,20 @@ export default function HomePage() {
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data.error || "请求失败，请稍后重试");
+      const rawText = await res.text();
+      let data: (EvaluationResult & { error?: string }) | null = null;
+      try {
+        data = JSON.parse(rawText) as EvaluationResult & { error?: string };
+      } catch {
+        data = null;
+      }
+
+      if (!res.ok || !data) {
+        if (res.status === 504 || res.status === 502) {
+          setErrorMsg("AI 响应稍微超时了，请再点一次重试~");
+        } else {
+          setErrorMsg(data?.error || `请求失败 (${res.status})，请稍后重试`);
+        }
         return;
       }
 

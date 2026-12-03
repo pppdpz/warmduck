@@ -170,24 +170,51 @@ Return ONLY valid JSON with no extra text, matching this exact schema:
 }`;
 
     const endpoint = buildEndpoint(baseUrl);
-    const upstream = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.7,
-        messages: [
-          { role: "system", content: systemPrompt },
-          {
-            role: "user",
-            content: `IELTS Question: ${question}\nUser's raw answer: ${userAnswer}`,
+    const basePayload = {
+      model,
+      temperature: 0.7,
+      max_tokens: 1600,
+      messages: [
+        { role: "system", content: systemPrompt },
+        {
+          role: "user",
+          content: `IELTS Question: ${question}\nUser's raw answer: ${userAnswer}`,
+        },
+      ],
+    };
+
+    const callUpstream = async (withFastOptions: boolean) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 22_000);
+      try {
+        const payload = withFastOptions
+          ? {
+              ...basePayload,
+              enable_thinking: false,
+              thinking: { type: "disabled" },
+              response_format: { type: "json_object" },
+            }
+          : basePayload;
+
+        return await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiKey}`,
           },
-        ],
-      }),
-    });
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    let upstream = await callUpstream(true);
+    if (upstream.status === 400) {
+      // Fallback for OpenAI-compatible providers that reject thinking/json_object params
+      upstream = await callUpstream(false);
+    }
 
     if (!upstream.ok) {
       const errText = await upstream.text();
@@ -206,6 +233,12 @@ Return ONLY valid JSON with no extra text, matching this exact schema:
 
     return NextResponse.json(parsed);
   } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      return NextResponse.json(
+        { error: "AI 批改响应超时，请稍后重试一次~" },
+        { status: 504 }
+      );
+    }
     const message = err instanceof Error ? err.message : "Unknown error";
     return NextResponse.json(
       { error: `解析 AI 结果失败：${message}` },
