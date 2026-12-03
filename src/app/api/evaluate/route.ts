@@ -36,6 +36,36 @@ function checkRateLimit(ip: string): { ok: boolean; reason?: string } {
   return { ok: true };
 }
 
+function validateUserAnswer(answer: string): string | null {
+  const withoutUrls = answer
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/\bwww\.\S+/gi, " ")
+    .replace(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\b/gi, " ")
+    .trim();
+
+  if (!withoutUrls) {
+    return "这看起来像是一个网址而不是口语回答哦~ 试着用中英文写两句你的想法，或点右上角「填入示例」体验！";
+  }
+
+  const zhChars = withoutUrls.match(/[\u4e00-\u9fff]/g) || [];
+  const enWords = withoutUrls.match(/[a-zA-Z]{2,}/g) || [];
+
+  if (zhChars.length === 0 && enWords.length === 0) {
+    return "请至少输入一句有意义的中英文口语回答哦，或点右上角「填入示例」快速体验~";
+  }
+
+  if (zhChars.length < 3 && enWords.length < 2) {
+    return "回答太短啦，至少写完整的一小句话（允许中英夹杂），暖鸭才能帮你精准诊断和爆改哦~";
+  }
+
+  const compact = withoutUrls.replace(/\s+/g, "").toLowerCase();
+  if (zhChars.length === 0 && new Set(compact).size <= 2) {
+    return "检测到无意义重复字符，请认真输入一句你的口语回答再来试试吧~";
+  }
+
+  return null;
+}
+
 function buildEndpoint(baseUrl: string): string {
   const trimmed = baseUrl.replace(/\/+$/, "");
   if (trimmed.endsWith("/chat/completions")) return trimmed;
@@ -123,6 +153,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "单次回答请控制在 1500 字以内" }, { status: 400 });
     }
 
+    const validationError = validateUserAnswer(userAnswer);
+    if (validationError) {
+      return NextResponse.json({ error: validationError }, { status: 400 });
+    }
+
     const apiKey = process.env.LLM_API_KEY?.trim();
     const baseUrl = process.env.LLM_BASE_URL?.trim();
     const model = process.env.LLM_MODEL?.trim();
@@ -142,31 +177,41 @@ export async function POST(req: NextRequest) {
     const systemPrompt = `You are WarmDuck, an expert IELTS speaking coach (covering Part 1, Part 2, and Part 3) and warm study companion.
 Persona: ${personaObj.label} (${personaObj.promptRole}).
 
+CRITICAL ANTI-HALLUCINATION & SCORING RULES:
+- Base your evaluation STRICTLY on the literal text inside "User's raw answer". NEVER invent, assume, or quote any words, phrases, or grammar mistakes that do NOT actually appear in the user's raw answer.
+- Score honestly from 0.0 to 9.0 (step 0.5) using real IELTS criteria — NEVER default to 5.5:
+  * 0.0–2.5: Gibberish, nonsense, or completely unintelligible text.
+  * 3.0–4.5: Extremely short, severely off-topic, or major errors impeding comprehension.
+  * 5.0–6.0: On-topic and understandable, but relies on basic words, Chinese code-switching, or Chinglish structures.
+  * 6.5–7.5: Fluent, on-topic, well-developed with good vocabulary and only minor slips.
+  * 8.0–9.0: Natural, idiomatic, precise, and virtually error-free native-like speech.
+- If the user's answer is off-topic or nonsensical, explicitly point that out in persona_feedback (without fabricating quotes), score it accurately low (0.0–4.0), and provide Band 6.5 / Band 7.5+ model answers for the IELTS Question as a helpful reference.
+
 Tasks:
-1. Estimate the user's current IELTS band (4.5 to 8.5, step 0.5) and 4 sub-scores: lr (Lexical Resource), gra (Grammar), cc (Coherence), naturalness (Native Idiomaticity).
-2. Write short, punchy feedback (2-3 sentences in Chinese) strictly in the chosen Persona's tone. Point out the #1 Chinglish or grammar issue.
-3. Rewrite the user's answer into TWO versions while preserving their original meaning and naturally translating any Chinese words:
+1. Evaluate overall_band and 4 sub_scores: lr (Lexical Resource), gra (Grammar), cc (Coherence), naturalness (Native Idiomaticity), all numbers from 0.0 to 9.0 (step 0.5).
+2. Write short, punchy feedback (2-3 sentences in Chinese) strictly in the chosen Persona's tone. Cite ONLY actual issues present in the user's raw answer.
+3. Rewrite the user's answer into TWO versions while preserving their original meaning and naturally translating any Chinese words (or write model answers if off-topic):
    - band_65: Clear, natural, error-free, achievable for Band 6.5. Wrap 2-3 key upgraded phrases in **double asterisks**.
    - band_75: Idiomatic, native-like collocations for Band 7.5+. Wrap 3-4 key upgraded phrases in **double asterisks**.
-4. Extract 3 high-value phrases from band_75 as personal flashcards, linking each to the user's original Chinese/English expression.
+4. Extract 3 high-value phrases from band_75 as personal flashcards. For "replaces", link to an actual expression from the user's raw answer (or a common basic expression if off-topic).
 5. Write a short one-line Chinese quote (under 22 chars) for their daily study share card.
 
-Return ONLY valid JSON with no extra text, matching this exact schema:
+Return ONLY a valid JSON object (no markdown fences, no extra text) with these exact keys and types:
 {
-  "overall_band": 5.5,
-  "sub_scores": { "lr": 5.5, "gra": 5.5, "cc": 6.0, "naturalness": 5.0 },
-  "persona_feedback": "string",
-  "rewrites": { "band_65": "string", "band_75": "string" },
+  "overall_band": <number 0.0-9.0>,
+  "sub_scores": { "lr": <number>, "gra": <number>, "cc": <number>, "naturalness": <number> },
+  "persona_feedback": "<string>",
+  "rewrites": { "band_65": "<string>", "band_75": "<string>" },
   "flashcards": [
     {
-      "phrase": "string",
-      "replaces": "string",
-      "meaning_zh": "string",
-      "example_en": "string",
-      "example_zh": "string"
+      "phrase": "<string>",
+      "replaces": "<string>",
+      "meaning_zh": "<string>",
+      "example_en": "<string>",
+      "example_zh": "<string>"
     }
   ],
-  "share_quote": "string"
+  "share_quote": "<string>"
 }`;
 
     const endpoint = buildEndpoint(baseUrl);
