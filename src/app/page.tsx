@@ -538,11 +538,11 @@ export default function HomePage() {
                 </div>
 
                 <textarea
-                  rows={5}
+                  rows={8}
                   value={userAnswer}
                   onChange={(e) => setUserAnswer(e.target.value)}
                   placeholder="想到哪说到哪，不会的词直接写中文，比如：I like 刷手机 before sleep..."
-                  className="w-full text-sm leading-relaxed bg-[#FBF7F2] border border-[#EFE6DA] rounded-xl p-3 text-[#3D342E] focus:outline-none focus:border-[#E89872] resize-none"
+                  className="w-full min-h-[196px] text-sm leading-relaxed bg-[#FBF7F2] border border-[#EFE6DA] rounded-xl p-3 text-[#3D342E] focus:outline-none focus:border-[#E89872] resize-y"
                 />
 
                 <div className="flex items-center justify-between mt-3">
