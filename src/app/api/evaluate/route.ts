@@ -139,7 +139,7 @@ export async function POST(req: NextRequest) {
 
     const personaObj = PERSONAS.find((p) => p.id === personaId) || PERSONAS[0];
 
-    const systemPrompt = `You are WarmDuck, an expert IELTS speaking & writing coach and warm study companion.
+    const systemPrompt = `You are WarmDuck, an expert IELTS speaking coach (covering Part 1, Part 2, and Part 3) and warm study companion.
 Persona: ${personaObj.label} (${personaObj.promptRole}).
 
 Tasks:

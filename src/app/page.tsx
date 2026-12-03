@@ -31,7 +31,7 @@ const STORAGE_KEY = "warmduck_flashcards_v1";
 const PRACTICE_COUNT_KEY = "warmduck_practice_count_v1";
 const FEEDBACK_URL = process.env.NEXT_PUBLIC_FEEDBACK_URL || "";
 
-type TopicFilter = "ALL" | "Part 1" | "Part 2" | "Task 2";
+type TopicFilter = "ALL" | "Part 1" | "Part 2" | "Part 3";
 
 function renderHighlightedText(text: string) {
   const parts = text.split(/(\*\*.*?\*\*)/g);
@@ -392,7 +392,7 @@ export default function HomePage() {
                     { id: "ALL", label: `全部 ${IELTS_TOPICS.length}` },
                     { id: "Part 1", label: "口语 Part 1" },
                     { id: "Part 2", label: "口语 Part 2" },
-                    { id: "Task 2", label: "写作 Task 2" },
+                    { id: "Part 3", label: "口语 Part 3" },
                   ] as const
                 ).map((item) => (
                   <button
@@ -443,7 +443,7 @@ export default function HomePage() {
                     type="text"
                     value={customQuestion}
                     onChange={(e) => setCustomQuestion(e.target.value)}
-                    placeholder="粘贴你想练的雅思口语/写作题目..."
+                    placeholder="粘贴你想练的雅思口语题目..."
                     className="w-full text-sm bg-[#FBF7F2] border border-[#EFE6DA] rounded-xl px-3 py-2.5 text-[#3D342E] focus:outline-none focus:border-[#E89872]"
                   />
                 ) : (

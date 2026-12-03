@@ -184,35 +184,35 @@ export const IELTS_TOPICS: IeltsTopic[] = [
       "Last summer I went to Yunnan with my roommates. The scenery was super beautiful and the pace of life was so slow that we completely 忘记了烦恼.",
   },
 
-  // Task 2 Writing (3 topics)
+  // Part 3 Speaking (3 topics)
   {
-    id: "writing-ai-education",
-    part: "Task 2",
+    id: "part3-ai-education",
+    part: "Part 3",
     tag: "教育科技",
     questionEn:
-      "Some people believe AI tools will replace human teachers in the future. To what extent do you agree or disagree?",
-    questionZh: "有人认为 AI 工具未来会取代人类老师。你在多大程度上同意或不同意？",
+      "Do you think AI tools will replace human teachers in the future?",
+    questionZh: "你认为 AI 工具未来会取代人类老师吗？",
     sampleAnswer:
-      "I partly disagree. Although AI can give students 个性化学习 plans quickly, human teachers can provide 情绪价值 and moral guidance that machines cannot replace.",
+      "I don't think so. Although AI can give students 个性化学习 plans quickly, human teachers can provide 情绪价值 and moral guidance that machines cannot replace.",
   },
   {
-    id: "writing-remote-work",
-    part: "Task 2",
+    id: "part3-remote-work",
+    part: "Part 3",
     tag: "职场趋势",
     questionEn:
-      "More and more people are working from home nowadays. Do the advantages outweigh the disadvantages?",
-    questionZh: "如今越来越多人居家办公。这种趋势利大于弊吗？",
+      "Why are more and more people choosing to work from home nowadays?",
+    questionZh: "为什么现在越来越多人选择居家办公？",
     sampleAnswer:
-      "In my opinion, the benefits are bigger. Working from home saves a lot of 通勤时间 and gives employees more freedom, though some people may feel lonely and 效率变低.",
+      "Well, I think working from home saves a lot of 通勤时间 and gives employees more freedom, though some people may feel lonely and 效率变低.",
   },
   {
-    id: "writing-gap-year",
-    part: "Task 2",
+    id: "part3-gap-year",
+    part: "Part 3",
     tag: "青年成长",
     questionEn:
-      "Some students choose to take a gap year before university to travel or work. Is this a positive or negative trend?",
-    questionZh: "一些学生在读大学前选择间隔年去旅行或工作。这是积极还是消极趋势？",
+      "Do you think taking a gap year before university is a good idea for young people?",
+    questionZh: "你觉得年轻人在上大学前度过一个间隔年是个好主意吗？",
     sampleAnswer:
-      "I think it is mostly positive because young people can 开阔眼界 and figure out what they really like, instead of choosing a major 盲目地.",
+      "Yes, mostly positive, because young people can 开阔眼界 and figure out what they really like, instead of choosing a major 盲目地.",
   },
 ];

@@ -9,7 +9,7 @@ export interface PersonaOption {
 
 export interface IeltsTopic {
   id: string;
-  part: "Part 1" | "Part 2" | "Task 2";
+  part: "Part 1" | "Part 2" | "Part 3";
   tag: string;
   questionEn: string;
   questionZh: string;
