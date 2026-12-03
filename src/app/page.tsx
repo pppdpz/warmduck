@@ -102,11 +102,14 @@ export default function HomePage() {
   const [practiceCount, setPracticeCount] = useState(1);
 
   const [isListening, setIsListening] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<"zh-CN" | "en-US">("zh-CN");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const posterRef = useRef<HTMLDivElement | null>(null);
   const answerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const voiceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const filteredTopics =
     topicFilter === "ALL"
@@ -218,6 +221,10 @@ export default function HomePage() {
 
   const handleVoiceInput = () => {
     if (isListening) {
+      if (voiceTimeoutRef.current) {
+        clearTimeout(voiceTimeoutRef.current);
+        voiceTimeoutRef.current = null;
+      }
       recognitionRef.current?.stop();
       setIsListening(false);
       return;
@@ -232,12 +239,20 @@ export default function HomePage() {
       return;
     }
 
+    type SpeechRecEvent = {
+      resultIndex?: number;
+      results: ArrayLike<{
+        isFinal?: boolean;
+        0?: { transcript?: string };
+      }>;
+    };
+
     const win = window as unknown as {
       SpeechRecognition?: new () => {
         lang: string;
         continuous: boolean;
         interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onresult: (e: SpeechRecEvent) => void;
         onerror: (e: { error?: string }) => void;
         onend: () => void;
         start: () => void;
@@ -247,7 +262,7 @@ export default function HomePage() {
         lang: string;
         continuous: boolean;
         interimResults: boolean;
-        onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+        onresult: (e: SpeechRecEvent) => void;
         onerror: (e: { error?: string }) => void;
         onend: () => void;
         start: () => void;
@@ -258,50 +273,94 @@ export default function HomePage() {
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechRec) {
       answerInputRef.current?.focus();
-      showToast("当前浏览器暂不支持网页语音，可直接点手机键盘自带语音听写哦 🎙️");
+      showToast("当前浏览器暂不支持网页语音，可直接用系统听写或手机键盘麦克风 🎙️");
       return;
     }
 
     const recognition = new SpeechRec();
-    recognition.lang = "en-US";
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || "";
-      if (transcript) {
-        setUserAnswer((prev) => (prev ? `${prev} ${transcript}` : transcript));
+    recognition.lang = voiceLang;
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    const baseText = userAnswer.trim();
+    let gotAnyResult = false;
+
+    const clearVoiceTimer = () => {
+      if (voiceTimeoutRef.current) {
+        clearTimeout(voiceTimeoutRef.current);
+        voiceTimeoutRef.current = null;
       }
     };
+
+    recognition.onresult = (event) => {
+      gotAnyResult = true;
+      clearVoiceTimer();
+      let combined = "";
+      for (let i = 0; i < event.results.length; i += 1) {
+        const piece = event.results[i]?.[0]?.transcript || "";
+        combined += piece;
+      }
+      const trimmed = combined.trim();
+      if (trimmed) {
+        setUserAnswer(baseText ? `${baseText} ${trimmed}` : trimmed);
+      }
+    };
+
     recognition.onerror = (event) => {
+      clearVoiceTimer();
       setIsListening(false);
       const code = event?.error || "";
       if (code === "aborted") return;
       if (code === "not-allowed" || code === "service-not-allowed" || code === "audio-capture") {
         answerInputRef.current?.focus();
-        showToast("未开启麦克风/听写权限，请检查浏览器权限，或直接用手机键盘语音听写 🎙️");
+        showToast("未开启麦克风权限，请在浏览器允许麦克风，或直接用系统听写/键盘语音 🎙️");
       } else if (code === "no-speech") {
         showToast("没有听到声音哦，靠近麦克风再试一次吧");
       } else if (code === "network") {
         answerInputRef.current?.focus();
-        showToast("语音识别网络开小差，建议直接用手机键盘语音听写 🎙️");
+        showToast("浏览器语音服务连不上（国内 Chrome 常受限），建议用系统听写（Mac 双击 Fn）或打字 🎙️");
       } else {
         answerInputRef.current?.focus();
-        showToast("网页语音暂不可用，建议直接用手机键盘语音听写哦 🎙️");
+        showToast("网页语音暂不可用，建议直接用系统听写或手机键盘语音输入 🎙️");
       }
     };
+
     recognition.onend = () => {
+      clearVoiceTimer();
       setIsListening(false);
     };
 
     try {
       recognitionRef.current = recognition;
       setIsListening(true);
-      trackEvent("use_voice_input");
+      trackEvent("use_voice_input", { lang: voiceLang });
+      answerInputRef.current?.focus();
       recognition.start();
+      showToast(
+        voiceLang === "zh-CN"
+          ? "🎙️ 正在聆听（中英混说模式），说话会自动写入输入框..."
+          : "🎙️ 正在聆听（纯英文模式），说话会自动写入输入框..."
+      );
+
+      voiceTimeoutRef.current = setTimeout(() => {
+        if (!gotAnyResult) {
+          try {
+            recognition.stop();
+          } catch {
+            // ignore
+          }
+          setIsListening(false);
+          answerInputRef.current?.focus();
+          showToast(
+            "6 秒内未收到浏览器语音结果（国内 Chrome 常无法连接语音服务），建议用系统听写（Mac 双击 Fn）或直接打字 🎙️"
+          );
+        }
+      }, 6500);
     } catch {
+      clearVoiceTimer();
       setIsListening(false);
       answerInputRef.current?.focus();
-      showToast("无法启动网页麦克风，可直接用手机键盘语音听写哦 🎙️");
+      showToast("无法启动网页麦克风，可直接用系统听写或键盘语音输入 🎙️");
     }
   };
 
@@ -383,18 +442,91 @@ export default function HomePage() {
     }
   };
 
-  const handleSpeak = (rawText: string) => {
+  const speakWithSynthesis = (clean: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      showToast("当前浏览器不支持语音朗读");
+      showToast("当前浏览器暂不支持整段语音朗读，可在 Safari 打开试试哦");
       return;
     }
-    const clean = rawText.replace(/\*\*/g, "");
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(clean);
-    utter.lang = "en-GB";
-    utter.rate = 0.95;
-    window.speechSynthesis.speak(utter);
-    showToast("🔊 正在英音朗读...");
+
+    const synth = window.speechSynthesis;
+    const triggerSpeak = () => {
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = "en-GB";
+      utter.rate = 0.95;
+
+      const voices = synth.getVoices ? synth.getVoices() : [];
+      const gbVoice =
+        voices.find((v) => /en[-_]GB/i.test(v.lang)) ||
+        voices.find((v) => /^en/i.test(v.lang));
+      if (gbVoice) {
+        utter.voice = gbVoice;
+      }
+
+      let started = false;
+      const silentTimer = setTimeout(() => {
+        if (!started) {
+          const isWeChat = /MicroMessenger/i.test(navigator.userAgent || "");
+          showToast(
+            isWeChat
+              ? "微信内长句朗读可能受静音键或系统限制，请关闭侧边静音键，或点右上角 ⋯ 在 Safari 打开 🔊"
+              : "未检测到系统发声，请检查设备静音开关或音量设置 🔊"
+          );
+        }
+      }, 1500);
+
+      utter.onstart = () => {
+        started = true;
+        clearTimeout(silentTimer);
+        showToast("🔊 正在英音朗读...");
+      };
+      utter.onerror = () => {
+        clearTimeout(silentTimer);
+        showToast("朗读失败，请检查设备静音开关或在 Safari 打开试试 🔊");
+      };
+
+      synth.speak(utter);
+    };
+
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+      setTimeout(triggerSpeak, 80);
+    } else {
+      triggerSpeak();
+    }
+  };
+
+  const handleSpeak = (rawText: string) => {
+    if (typeof window === "undefined") return;
+    const clean = rawText.replace(/\*\*/g, "").trim();
+    if (!clean) return;
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+
+    // For short phrases / flashcards, use server-proxied real British English MP3
+    // which plays reliably inside WeChat iOS/Android webviews regardless of silent switch.
+    const normalizedPhrase = clean
+      .replace(/[^\w\s'-]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (normalizedPhrase.length > 0 && normalizedPhrase.length <= 42) {
+      const audio = new Audio(`/api/tts?text=${encodeURIComponent(normalizedPhrase)}`);
+      audioRef.current = audio;
+      audio
+        .play()
+        .then(() => {
+          showToast("🔊 正在播放真人英音...");
+        })
+        .catch(() => {
+          speakWithSynthesis(clean);
+        });
+      return;
+    }
+
+    speakWithSynthesis(clean);
   };
 
   const isSaved = (phrase: string) =>
@@ -627,27 +759,39 @@ export default function HomePage() {
                 />
 
                 <div className="flex items-center justify-between mt-3">
-                  <button
-                    type="button"
-                    onClick={handleVoiceInput}
-                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition ${
-                      isListening
-                        ? "bg-[#FFF2E8] text-[#D47F58] border border-[#F5DEC9]"
-                        : "bg-[#F7EFE6] text-[#7D6D62] hover:bg-[#F0E4D7]"
-                    }`}
-                  >
-                    {isListening ? (
-                      <>
-                        <MicOff className="w-3.5 h-3.5" />
-                        <span>点击停止聆听</span>
-                      </>
-                    ) : (
-                      <>
-                        <Mic className="w-3.5 h-3.5" />
-                        <span>语音输入</span>
-                      </>
-                    )}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleVoiceInput}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium transition ${
+                        isListening
+                          ? "bg-[#FFF2E8] text-[#D47F58] border border-[#F5DEC9]"
+                          : "bg-[#F7EFE6] text-[#7D6D62] hover:bg-[#F0E4D7]"
+                      }`}
+                    >
+                      {isListening ? (
+                        <>
+                          <MicOff className="w-3.5 h-3.5" />
+                          <span>点击停止聆听</span>
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="w-3.5 h-3.5" />
+                          <span>语音输入</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVoiceLang((prev) => (prev === "zh-CN" ? "en-US" : "zh-CN"))
+                      }
+                      className="px-2 py-1 rounded-full bg-[#FAF4EC] border border-[#EFE6DA] text-[11px] text-[#8E7F74] hover:text-[#D47F58] transition"
+                      title="切换语音识别语言（中英混说 / 纯英文）"
+                    >
+                      {voiceLang === "zh-CN" ? "中英混说" : "纯英文"}
+                    </button>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setUserAnswer("")}
