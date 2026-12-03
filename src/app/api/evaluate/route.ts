@@ -124,10 +124,16 @@ export async function POST(req: NextRequest) {
     }
 
     const apiKey = process.env.LLM_API_KEY?.trim();
-    const baseUrl = process.env.LLM_BASE_URL?.trim() || "https://llmapi.paratera.com/v1";
-    const model = process.env.LLM_MODEL?.trim() || "DeepSeek-V4.1-Flash";
+    const baseUrl = process.env.LLM_BASE_URL?.trim();
+    const model = process.env.LLM_MODEL?.trim();
 
-    if (body.useDemo || !apiKey || apiKey === "your_api_key_here") {
+    if (
+      body.useDemo ||
+      !apiKey ||
+      apiKey === "your_api_key_here" ||
+      !baseUrl ||
+      !model
+    ) {
       return NextResponse.json(DEMO_FALLBACK);
     }
 

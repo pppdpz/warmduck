@@ -20,9 +20,9 @@ npm install
 
 2. 配置 `.env.local`（参考 `.env.example`）：
 ```env
-LLM_BASE_URL=https://llmapi.paratera.com/v1
+LLM_BASE_URL=https://your-openai-compatible-provider.com/v1
 LLM_API_KEY=your_api_key_here
-LLM_MODEL=DeepSeek-V4.1-Flash
+LLM_MODEL=your-chat-model-id
 ```
 
 3. 启动开发服务器：
