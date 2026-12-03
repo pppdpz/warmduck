@@ -105,6 +105,7 @@ export default function HomePage() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const posterRef = useRef<HTMLDivElement | null>(null);
+  const answerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
   const filteredTopics =
@@ -133,9 +134,10 @@ export default function HomePage() {
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
+    const duration = msg.length > 20 ? 4200 : 2400;
     setTimeout(() => {
       setToastMsg((prev) => (prev === msg ? null : prev));
-    }, 2400);
+    }, duration);
   };
 
   const persistFlashcards = (next: StoredFlashcard[]) => {
@@ -221,13 +223,22 @@ export default function HomePage() {
       return;
     }
 
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+    if (/MicroMessenger/i.test(ua)) {
+      answerInputRef.current?.focus();
+      showToast(
+        "微信内暂不支持网页麦克风，可直接点手机键盘上的语音听写（支持中英混输），或点右上角 ⋯ 在浏览器打开 🎙️"
+      );
+      return;
+    }
+
     const win = window as unknown as {
       SpeechRecognition?: new () => {
         lang: string;
         continuous: boolean;
         interimResults: boolean;
         onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onerror: () => void;
+        onerror: (e: { error?: string }) => void;
         onend: () => void;
         start: () => void;
         stop: () => void;
@@ -237,7 +248,7 @@ export default function HomePage() {
         continuous: boolean;
         interimResults: boolean;
         onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
-        onerror: () => void;
+        onerror: (e: { error?: string }) => void;
         onend: () => void;
         start: () => void;
         stop: () => void;
@@ -246,7 +257,8 @@ export default function HomePage() {
 
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechRec) {
-      showToast("当前浏览器暂不支持语音输入，可直接打字哦");
+      answerInputRef.current?.focus();
+      showToast("当前浏览器暂不支持网页语音，可直接点手机键盘自带语音听写哦 🎙️");
       return;
     }
 
@@ -260,18 +272,37 @@ export default function HomePage() {
         setUserAnswer((prev) => (prev ? `${prev} ${transcript}` : transcript));
       }
     };
-    recognition.onerror = () => {
+    recognition.onerror = (event) => {
       setIsListening(false);
-      showToast("语音识别未捕获到内容，请重试");
+      const code = event?.error || "";
+      if (code === "aborted") return;
+      if (code === "not-allowed" || code === "service-not-allowed" || code === "audio-capture") {
+        answerInputRef.current?.focus();
+        showToast("未开启麦克风/听写权限，请检查浏览器权限，或直接用手机键盘语音听写 🎙️");
+      } else if (code === "no-speech") {
+        showToast("没有听到声音哦，靠近麦克风再试一次吧");
+      } else if (code === "network") {
+        answerInputRef.current?.focus();
+        showToast("语音识别网络开小差，建议直接用手机键盘语音听写 🎙️");
+      } else {
+        answerInputRef.current?.focus();
+        showToast("网页语音暂不可用，建议直接用手机键盘语音听写哦 🎙️");
+      }
     };
     recognition.onend = () => {
       setIsListening(false);
     };
 
-    recognitionRef.current = recognition;
-    setIsListening(true);
-    trackEvent("use_voice_input");
-    recognition.start();
+    try {
+      recognitionRef.current = recognition;
+      setIsListening(true);
+      trackEvent("use_voice_input");
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      answerInputRef.current?.focus();
+      showToast("无法启动网页麦克风，可直接用手机键盘语音听写哦 🎙️");
+    }
   };
 
   const handleEvaluate = async () => {
@@ -421,38 +452,38 @@ export default function HomePage() {
 
   return (
     <main className="min-h-screen bg-[#F8F4EE] text-[#3D342E] flex justify-center sm:py-8 sm:px-4">
-      <div className="w-full max-w-[460px] bg-[#FCF9F5] sm:rounded-[32px] sm:border sm:border-[#EDE3D7] sm:shadow-[0_24px_60px_-16px_rgba(120,92,68,0.12)] flex flex-col min-h-screen sm:min-h-[760px] justify-between p-4 sm:p-5">
+      <div className="w-full max-w-[460px] bg-[#FCF9F5] sm:rounded-[32px] sm:border sm:border-[#EDE3D7] sm:shadow-[0_24px_60px_-16px_rgba(120,92,68,0.12)] flex flex-col min-h-screen sm:min-h-[760px] justify-between p-4 pb-12 sm:p-5">
         <div>
           {/* Top Bar */}
-          <header className="flex items-center justify-between pb-3.5 mb-4 border-b border-[#F2E9DF]">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-2xl bg-[#FDF0E7] border border-[#F5DFCE] flex items-center justify-center text-lg">
+          <header className="flex items-center justify-between gap-2 pb-3.5 mb-4 border-b border-[#F2E9DF]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 shrink-0 rounded-2xl bg-[#FDF0E7] border border-[#F5DFCE] flex items-center justify-center text-lg">
                 🦆
               </div>
-              <div>
+              <div className="min-w-0">
                 <h1 className="text-base font-semibold tracking-tight text-[#3D342E] leading-none">
                   WarmDuck
                 </h1>
-                <p className="text-xs text-[#9E8F84] mt-1">
+                <p className="text-[11px] sm:text-xs text-[#9E8F84] mt-1 truncate">
                   Speak Warm, Score High · 免登录开练
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={() => {
                   setFeedbackOpen(true);
                   trackEvent("open_feedback");
                 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FAF3EB] text-[#8E7F74] text-xs font-medium hover:text-[#D47F58] hover:bg-[#F5E9DC] transition"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FAF3EB] text-[#8E7F74] text-xs font-medium whitespace-nowrap shrink-0 hover:text-[#D47F58] hover:bg-[#F5E9DC] transition"
                 title="提建议 / 吐槽"
               >
-                <MessageCircle className="w-3.5 h-3.5" />
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>吐槽</span>
               </button>
               <button
                 onClick={() => setActiveTab(3)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F7EFE6] text-[#9C6648] text-xs font-medium hover:bg-[#F1E6D9] transition"
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-[#F7EFE6] text-[#9C6648] text-xs font-medium whitespace-nowrap shrink-0 hover:bg-[#F1E6D9] transition"
               >
                 <span>闪卡本</span>
                 <span className="px-1.5 py-0.5 rounded-full bg-[#E89872] text-white text-[11px] leading-none">
@@ -583,6 +614,7 @@ export default function HomePage() {
                 </div>
 
                 <textarea
+                  ref={answerInputRef}
                   rows={8}
                   value={userAnswer}
                   onChange={(e) => setUserAnswer(e.target.value)}
@@ -1070,7 +1102,7 @@ export default function HomePage() {
 
         {/* Toast */}
         {toastMsg && (
-          <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#6E5D52] text-[#FCF9F5] text-xs shadow-lg whitespace-nowrap">
+          <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 max-w-[90vw] sm:max-w-[380px] px-4 py-2.5 rounded-2xl bg-[#6E5D52] text-[#FCF9F5] text-xs leading-relaxed text-center shadow-lg">
             {toastMsg}
           </div>
         )}
