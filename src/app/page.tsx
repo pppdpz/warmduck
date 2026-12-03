@@ -51,6 +51,30 @@ function renderHighlightedText(text: string) {
   });
 }
 
+function renderFeedbackText(text: string) {
+  const parts = text.split(/(\*\*[^*]+?\*\*|`[^`]+?`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-[#3D342E]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <span
+          key={idx}
+          className="bg-[#FFF1E6] text-[#B86843] px-1 py-0.5 rounded font-medium mx-0.5"
+        >
+          {part.slice(1, -1)}
+        </span>
+      );
+    }
+    return <React.Fragment key={idx}>{part.replace(/\*\*/g, "")}</React.Fragment>;
+  });
+}
+
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<1 | 2 | 3>(1);
   const [topicFilter, setTopicFilter] = useState<TopicFilter>("ALL");
@@ -626,7 +650,7 @@ export default function HomePage() {
                       <span className="font-semibold text-[#C97650]">
                         {currentPersonaObj.emoji} {currentPersonaObj.label}：
                       </span>
-                      {result.persona_feedback}
+                      {renderFeedbackText(result.persona_feedback)}
                     </div>
                   </div>
 
