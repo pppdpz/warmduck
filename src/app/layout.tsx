@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { ClarityInit } from "@/components/ClarityInit";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -20,18 +21,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-CN">
-      <head>
-        {CLARITY_ID && (
-          <script
-            id="ms-clarity"
-            dangerouslySetInnerHTML={{
-              __html: `(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window, document, "clarity", "script", "${CLARITY_ID}");`,
-            }}
-          />
-        )}
-      </head>
       <body className="min-h-screen">
         {children}
+
+        {CLARITY_ID && <ClarityInit projectId={CLARITY_ID} />}
 
         {UMAMI_WEBSITE_ID && (
           <Script
